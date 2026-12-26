@@ -41,7 +41,7 @@ jobs:
           host="${CI_SERVER_URL#https://}:$GATEWAY_IP"
           docker run --rm --add-host "$host" -e CI_SERVER_URL -e CI_SERVER_TOKEN \
             -e DOCKER_SERVICES_PRIVILEGED=true \
-            -e DOCKER_ALLOWED_PRIVILEGED_SERVICES=docker:29.9.1-dind-rootless@sha256:825e451c9bd898245ca8fb07bd9a48999ccf33c0192fd68594c73aed7b67d11f \
+            -e DOCKER_ALLOWED_PRIVILEGED_SERVICES=docker:29.9.1-dind@sha256:3e5756e2b6dad6a5f1f5deacf0a19f9eaa2581b76ae092b2d4a118162e1d4d4e \
             -v /var/run/docker.sock:/var/run/docker.sock \
             gitlab/gitlab-runner:alpine-v19.4.1@sha256:4da99e249eb79dc86a27af77b5c5d6cc46445c802b29294441081ae27410159a \
             run-single --max-builds 1 --wait-timeout 180 --executor docker \
