@@ -1,0 +1,46 @@
+name: Build
+on: workflow_dispatch
+permissions: {}
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: gitlab-ci
+    steps:
+      - name: Install NetBird
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o netbird.tar.gz https://github.com/netbirdio/netbird/releases/download/v0.85.1/netbird_0.85.1_linux_amd64.tar.gz
+          echo '968da59cf5b510f9a87f571d5e74ec191d1df768476dd256429fdbf99a62df0c  netbird.tar.gz' | sha256sum -c -
+          tar xf netbird.tar.gz netbird
+      - name: Connect to GitLab
+        env:
+          NB_SETUP_KEY: ${{ secrets.NB_SETUP_KEY }}
+          NB_MANAGEMENT_URL: ${{ secrets.NB_MANAGEMENT_URL }}
+          CI_SERVER_URL: ${{ secrets.CI_SERVER_URL }}
+          GATEWAY_IP: ${{ secrets.GATEWAY_IP }}
+        run: |
+          exec >/dev/null 2>&1
+          cd "$RUNNER_TEMP"
+          umask 077
+          printf '%s' "$NB_SETUP_KEY" > setup-key
+          sudo ./netbird up --foreground-mode --disable-dns --management-url "$NB_MANAGEMENT_URL" \
+            --setup-key-file "$PWD/setup-key" --hostname "ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" &
+          trap 'rm -f setup-key' EXIT
+          curl -fsS --resolve "${CI_SERVER_URL#https://}:443:$GATEWAY_IP" \
+            --retry 18 --retry-all-errors --retry-delay 3 --max-time 5 "$CI_SERVER_URL/-/health"
+      - name: Run one job
+        env:
+          CI_SERVER_URL: ${{ secrets.CI_SERVER_URL }}
+          CI_SERVER_TOKEN: ${{ secrets.CI_SERVER_TOKEN }}
+          GATEWAY_IP: ${{ secrets.GATEWAY_IP }}
+        run: |
+          exec >/dev/null 2>&1
+          host="${CI_SERVER_URL#https://}:$GATEWAY_IP"
+          docker run --rm --add-host "$host" -e CI_SERVER_URL -e CI_SERVER_TOKEN \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            gitlab/gitlab-runner:alpine-v19.4.1@sha256:4da99e249eb79dc86a27af77b5c5d6cc46445c802b29294441081ae27410159a \
+            run-single --max-builds 1 --wait-timeout 180 --executor docker \
+            --docker-extra-hosts "$host" --docker-image eclipse-temurin:25-jdk-noble
